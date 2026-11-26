@@ -2,7 +2,9 @@ services:
   - type: web
     name: wildlife-population-forecaster
     runtime: python
-    buildCommand: cd frontend && npm ci && npm run build
+    plan: free
+    branch: main
+    buildCommand: cd frontend && npm ci --include=dev && npm run build
     startCommand: python api.py
     healthCheckPath: /api/health
     envVars:
