@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: wildlife-population-forecaster
+    runtime: python
+    buildCommand: cd frontend && npm ci && npm run build
+    startCommand: python api.py
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10

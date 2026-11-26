@@ -1,0 +1,180 @@
+@import "tailwindcss";
+
+:root {
+  --font-serif: "Newsreader", Georgia, serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --ink: #142018;
+  --ink-muted: #516256;
+  --paper-veil: rgba(246, 247, 243, 0.80);
+  --paper-card: rgba(248, 249, 245, 0.82);
+  --paper-border: rgba(20, 32, 24, 0.11);
+  --forest: #1e5637;
+  --harvest: #b36b16;
+}
+
+html {
+  font-family: var(--font-sans);
+  background-color: #eef1eb;
+  color: var(--ink);
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Frosted butter-paper surface */
+.vellum-panel {
+  background: var(--paper-veil);
+  border: 1px solid var(--paper-border);
+  backdrop-filter: blur(18px) saturate(115%);
+  box-shadow:
+    0 24px 60px -24px rgba(15, 28, 20, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.vellum-card {
+  background: var(--paper-card);
+  border: 1px solid var(--paper-border);
+  backdrop-filter: blur(16px) saturate(112%);
+  box-shadow:
+    0 12px 32px -20px rgba(15, 28, 20, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+/* Native <details> toggle */
+details.editorial-details > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+
+details.editorial-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.editorial-details > summary::before {
+  content: "";
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  flex-shrink: 0;
+  opacity: 0.65;
+}
+
+details.editorial-details[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  details.editorial-details > summary::before {
+    transition: transform 0.2s ease;
+  }
+
+  details.editorial-details::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    contain: layout;
+    transition: block-size 0.28s ease, content-visibility 0.28s ease;
+    transition-behavior: allow-discrete;
+  }
+
+  details.editorial-details:not([open])::details-content {
+    block-size: 0;
+  }
+}
+
+/* Range slider styling */
+input[type="range"].vellum-slider {
+  --slider-track-size: 0.32rem;
+  --slider-thumb-size: 1.05rem;
+  --slider-track-radius: 999px;
+  --slider-thumb-radius: 50%;
+  --slider-track-color: rgba(20, 32, 24, 0.14);
+  --slider-fill-color: var(--forest);
+  --slider-thumb-color: #142018;
+  --slider-direction: to right;
+  --attr-min: 0;
+  --attr-max: 100;
+  --control-value: 0;
+  --slider-progress: calc(
+    progress(var(--control-value), var(--attr-min), var(--attr-max)) * 100%
+  );
+
+  appearance: none;
+  inline-size: 100%;
+  block-size: 2.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+@supports not (opacity: progress(1, 0, 100)) {
+  input[type="range"].vellum-slider {
+    --slider-progress: calc(
+      (var(--control-value) - var(--attr-min)) /
+      (var(--attr-max) - var(--attr-min)) * 100%
+    );
+  }
+}
+
+input[type="range"].vellum-slider::-webkit-slider-runnable-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: linear-gradient(
+    var(--slider-direction),
+    var(--slider-fill-color) var(--slider-progress),
+    var(--slider-track-color) var(--slider-progress)
+  );
+}
+
+input[type="range"].vellum-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+  border: 2px solid #f7f8f4;
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+  box-shadow: 0 1px 4px rgba(15, 28, 20, 0.28);
+}
+
+input[type="range"].vellum-slider::-moz-range-track {
+  block-size: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-track-color);
+}
+
+input[type="range"].vellum-slider::-moz-range-progress {
+  block-size: var(--slider-track-size);
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-fill-color);
+}
+
+input[type="range"].vellum-slider::-moz-range-thumb {
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  border: 2px solid #f7f8f4;
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+}
+
+input[type="range"].vellum-slider:focus-visible {
+  outline: 2px solid #142018;
+  outline-offset: 4px;
+  border-radius: 4px;
+}
