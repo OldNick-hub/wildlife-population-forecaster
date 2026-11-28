@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import math
 
-
+# Math Lead (Prince) note: build_leslie builds the age transition table, mat_pow steps years forward,
+# and power_iteration finds growth speed (with an (L + I) shift fallback when periodic cycles loop). 
 def _check_non_negative_seq(vals: list[float] | tuple[float, ...], label: str) -> list[float]:
     out = [float(v) for v in vals]
     for v in out:
