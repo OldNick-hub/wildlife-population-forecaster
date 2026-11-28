@@ -184,6 +184,15 @@ def test_validation_errors() -> None:
         run_sim([10.0, 10.0], [0.0, 1.0], [0.5], harv=float("nan"))
 
 
+def test_sim_rejects_invalid_years():
+    with pytest.raises(ValueError):
+        run_sim(
+            pop=[100, 50],
+            fert=[0.0, 1.0],
+            surv=[0.5],
+            years="invalid"
+        )
+
 def test_power_iter_raises_when_not_converged() -> None:
     # Close eigenvalues (1.0 vs 0.9999) cannot converge in 50 iterations
     with pytest.raises(RuntimeError):
