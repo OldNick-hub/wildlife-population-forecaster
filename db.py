@@ -13,7 +13,10 @@ import uuid
 
 from math_core import build_leslie
 
+# These four tables keep the model inputs and forecast results separate.
+# Foreign keys connect each age group, parameter set, and projection to its species.
 _SCHEMA_SQL = """
+-- One row per wildlife species.
 CREATE TABLE IF NOT EXISTS species (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE CHECK (length(trim(name)) > 0),
@@ -21,6 +24,7 @@ CREATE TABLE IF NOT EXISTS species (
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Starting population for each age group of a species.
 CREATE TABLE IF NOT EXISTS age_groups (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     species_id INTEGER NOT NULL REFERENCES species(id) ON DELETE CASCADE,
@@ -30,6 +34,7 @@ CREATE TABLE IF NOT EXISTS age_groups (
     UNIQUE (species_id, age_index)
 );
 
+-- Fertility and survival values used to build the Leslie matrix.
 CREATE TABLE IF NOT EXISTS leslie_params (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     species_id INTEGER NOT NULL REFERENCES species(id) ON DELETE CASCADE,
@@ -39,6 +44,8 @@ CREATE TABLE IF NOT EXISTS leslie_params (
     UNIQUE (species_id, age_index)
 );
 
+-- One row per species, simulation run, and forecast year.
+-- harv_rate is the fraction removed by hunting; total_pop is the remaining population.
 CREATE TABLE IF NOT EXISTS yearly_projections (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     species_id INTEGER NOT NULL REFERENCES species(id) ON DELETE CASCADE,
@@ -59,7 +66,7 @@ def _open_conn(db_path: str | Path) -> sqlite3.Connection:
     path_str = str(db_path)
     if path_str != ":memory:" and not path_str.startswith("file:"):
         Path(db_path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path_str)  # conn: SQLite connection
+    conn = sqlite3.connect(path_str)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
@@ -81,7 +88,7 @@ def _use_conn(db: str | Path | sqlite3.Connection) -> Iterator[sqlite3.Connectio
 
 
 def init_db(db_path: str | Path = ":memory:") -> sqlite3.Connection:
-    """Create the 4 database tables and enable foreign keys."""
+    """Create the four database tables and enable foreign keys."""
     conn = _open_conn(db_path)
     conn.executescript(_SCHEMA_SQL)
     conn.commit()
@@ -91,26 +98,39 @@ def init_db(db_path: str | Path = ":memory:") -> sqlite3.Connection:
 def upsert_species_model(
     db: str | Path | sqlite3.Connection,
     name: str,
-    pop: list[float] | tuple[float, ...],  # pop: starting animals per age group
-    fert: list[float] | tuple[float, ...],  # fert: babies per animal each year
-    surv: list[float] | tuple[float, ...],  # surv: survival rate to next age
+    pop: list[float] | tuple[float, ...],
+    fert: list[float] | tuple[float, ...],
+    surv: list[float] | tuple[float, ...],
     labels: list[str] | tuple[str, ...] | None = None,
     description: str = "",
 ) -> int:
     """Save or update a species, its age groups, and its Leslie parameters."""
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("name must not be empty")
+
+    # Reject invalid values before saving anything to the database.
+    if any(not math.isfinite(float(p)) or float(p) < 0.0 for p in pop):
+        raise ValueError("pop must contain finite non-negative counts")
+    if any(not math.isfinite(float(f)) or float(f) < 0.0 for f in fert):
+        raise ValueError("fert must contain finite non-negative values")
+    if any(not math.isfinite(float(s)) or float(s) < 0.0 or float(s) > 1.0 for s in surv):
+        raise ValueError("surv values must be finite and between 0 and 1")
+
     build_leslie(fert, surv)
     n = len(fert)
     if len(pop) != n:
         raise ValueError(f"pop length ({len(pop)}) must match age groups ({n})")
-    if any(not math.isfinite(p) or p < 0.0 for p in pop):
-        raise ValueError("pop must contain finite non-negative counts")
+    if len(surv) not in (n - 1, n):
+        raise ValueError("surv must have one value per transition between age groups")
 
     age_labels = list(labels) if labels is not None else [f"Age {i}" for i in range(n)]
     if len(age_labels) != n:
         raise ValueError(f"labels length ({len(age_labels)}) must match age groups ({n})")
+    if any(not isinstance(label, str) or not label.strip() for label in age_labels):
+        raise ValueError("each age label must be a non-empty string")
 
     with _use_conn(db) as conn:
-        cur = conn.cursor()  # cur: SQLite cursor
+        cur = conn.cursor()
         cur.execute(
             """
             INSERT INTO species (name, description)
@@ -129,7 +149,8 @@ def upsert_species_model(
             "INSERT INTO age_groups (species_id, age_index, label, initial_pop) VALUES (?, ?, ?, ?)",
             [(species_id, i, age_labels[i], float(pop[i])) for i in range(n)],
         )
-        # Last age group has no next class, so store survival as 0.0.
+
+        # The final age group has no next group, so its stored survival value is zero.
         surv_padded = [float(s) for s in surv] + [0.0]
         cur.executemany(
             "INSERT INTO leslie_params (species_id, age_index, fertility, survival) VALUES (?, ?, ?, ?)",
@@ -137,14 +158,13 @@ def upsert_species_model(
         )
     return species_id
 
-
 def save_projection_run(
     db: str | Path | sqlite3.Connection,
     species_id: int,
     history: list[Any],
-    lam: float,  # lam: asymptotic growth rate
+    lam: float,
     harv_age: int = 0,
-    harv: float = 0.0,  # harv: annual harvest fraction (0..1)
+    harv: float = 0.0,
     run_id: str | None = None,
 ) -> str:
     """Store all yearly steps of one projection run."""
@@ -152,11 +172,14 @@ def save_projection_run(
         raise ValueError(f"lam must be finite and non-negative, got {lam}")
     if not math.isfinite(harv) or harv < 0.0 or harv > 1.0:
         raise ValueError(f"harv must be finite and between 0 and 1, got {harv}")
+    if not isinstance(harv_age, int) or isinstance(harv_age, bool) or harv_age < 0:
+        raise ValueError("harv_age must be a non-negative integer")
 
     rid = run_id or uuid.uuid4().hex[:12]
     final_total = float(history[-1]["total"]) if history else 0.0
     survives = 1 if (lam >= 1.0 and final_total > 0.0) else 0
 
+    # Store each year's population and age shares with the hunting settings used.
     rows = [
         (
             species_id,
@@ -171,6 +194,13 @@ def save_projection_run(
         )
         for step in history
     ]
+    for row in rows:
+        if row[2] < 0 or not math.isfinite(row[5]) or row[5] < 0:
+            raise ValueError("year and total population must be non-negative and finite")
+        shares = json.loads(row[6])
+        if any(not math.isfinite(value) or value < 0.0 for value in shares):
+            raise ValueError("age shares must be finite and non-negative")
+
     with _use_conn(db) as conn:
         cur = conn.cursor()
         cur.executemany(
@@ -184,7 +214,6 @@ def save_projection_run(
             rows,
         )
     return rid
-
 
 def get_species_history(
     db: str | Path | sqlite3.Connection,
@@ -226,5 +255,7 @@ def list_species(db: str | Path | sqlite3.Connection) -> list[dict[str, Any]]:
     """List all saved species ordered by id."""
     with _use_conn(db) as conn:
         cur = conn.cursor()
-        rows = cur.execute("SELECT id, name, description, created_at FROM species ORDER BY id ASC").fetchall()
+        rows = cur.execute(
+            "SELECT id, name, description, created_at FROM species ORDER BY id ASC"
+        ).fetchall()
     return [dict(r) for r in rows]
